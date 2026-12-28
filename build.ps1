@@ -1,55 +1,74 @@
-<#
-.SYNOPSIS
-    Builds the plugin, merges its dependencies into one assembly, and makes the zip archive.
-
-.EXAMPLE
-    .\build.ps1
-    .\build.ps1 -Version 1.2.3
-    .\build.ps1 -VatSysPath "D:\vatSys"
-#>
-param(
-    [string]$Configuration = 'Release',
-    [string]$Version = '0.0.0-local',
-
-    # The vatSys installation directory (the directory that has "bin"). The default is the path in the registry.
-    [string]$VatSysPath
+[CmdletBinding()]
+Param(
+    [Parameter(Position=0,Mandatory=$false,ValueFromRemainingArguments=$true)]
+    [string[]]$BuildArguments
 )
 
-$ErrorActionPreference = 'Stop'
+Write-Output "PowerShell $($PSVersionTable.PSEdition) version $($PSVersionTable.PSVersion)"
 
-$plugin = 'FlightPlanWindowPlugin'
-$project = Join-Path $PSScriptRoot "source\$plugin\$plugin.csproj"
-$outputDirectory = Join-Path $PSScriptRoot "artifacts\$plugin"
-$zipPath = Join-Path $PSScriptRoot "artifacts\$plugin.$Version.zip"
+Set-StrictMode -Version 2.0; $ErrorActionPreference = "Stop"; $ConfirmPreference = "None"; trap { Write-Error $_ -ErrorAction Continue; exit 1 }
+$PSScriptRoot = Split-Path $MyInvocation.MyCommand.Path -Parent
 
-if (-not (Test-Path (Join-Path $PSScriptRoot 'external\vatSysToolbox\source'))) {
-    git -C $PSScriptRoot submodule update --init
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot get the vatSysToolbox submodule' }
+###########################################################################
+# CONFIGURATION
+###########################################################################
+
+$BuildProjectFile = "$PSScriptRoot\build\_build.csproj"
+$TempDirectory = "$PSScriptRoot\\.fallout\temp"
+
+$DotNetGlobalFile = "$PSScriptRoot\\global.json"
+$DotNetInstallUrl = "https://dot.net/v1/dotnet-install.ps1"
+$DotNetChannel = "STS"
+
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = 1
+$env:DOTNET_NOLOGO = 1
+
+###########################################################################
+# EXECUTION
+###########################################################################
+
+function ExecSafe([scriptblock] $cmd) {
+    & $cmd
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 
-if (Test-Path $outputDirectory) { Remove-Item -Recurse -Force $outputDirectory }
+# If dotnet CLI is installed globally and it matches requested version, use for execution
+if ($null -ne (Get-Command "dotnet" -ErrorAction SilentlyContinue) -and `
+     $(dotnet --version) -and $LASTEXITCODE -eq 0) {
+    $env:DOTNET_EXE = (Get-Command "dotnet").Path
+}
+else {
+    # Download install script
+    $DotNetInstallFile = "$TempDirectory\dotnet-install.ps1"
+    New-Item -ItemType Directory -Path $TempDirectory -Force | Out-Null
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    (New-Object System.Net.WebClient).DownloadFile($DotNetInstallUrl, $DotNetInstallFile)
 
-$majorMinorPatch = $Version.Split('-')[0]
-$arguments = @(
-    'build', $project,
-    '-c', $Configuration,
-    '-o', $outputDirectory,
-    "-p:Version=$Version",
-    "-p:AssemblyVersion=$majorMinorPatch",
-    "-p:FileVersion=$majorMinorPatch",
-    '-p:Repack=true',
-    '-nologo'
-)
-if ($VatSysPath) { $arguments += "-p:VatSysPath=$VatSysPath" }
+    # If global.json exists, load expected version
+    if (Test-Path $DotNetGlobalFile) {
+        $DotNetGlobal = $(Get-Content $DotNetGlobalFile | Out-String | ConvertFrom-Json)
+        if ($DotNetGlobal.PSObject.Properties["sdk"] -and $DotNetGlobal.sdk.PSObject.Properties["version"]) {
+            $DotNetVersion = $DotNetGlobal.sdk.version
+        }
+    }
 
-dotnet @arguments
-if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
+    # Install by channel or version
+    $DotNetDirectory = "$TempDirectory\dotnet-win"
+    if (!(Test-Path variable:DotNetVersion)) {
+        ExecSafe { & powershell $DotNetInstallFile -InstallDir $DotNetDirectory -Channel $DotNetChannel -NoPath }
+    } else {
+        ExecSafe { & powershell $DotNetInstallFile -InstallDir $DotNetDirectory -Version $DotNetVersion -NoPath }
+    }
+    $env:DOTNET_EXE = "$DotNetDirectory\dotnet.exe"
+    $env:PATH = "$DotNetDirectory;$env:PATH"
+}
 
-# The archive has the plugin and Harmony only
-if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
-Get-ChildItem $outputDirectory -File |
-    Where-Object { $_.Extension -ne '.pdb' } |
-    Compress-Archive -DestinationPath $zipPath
+Write-Output "Microsoft (R) .NET SDK version $(& $env:DOTNET_EXE --version)"
 
-Write-Host "Plugin: $outputDirectory"
-Write-Host "Archive: $zipPath"
+if (Test-Path env:NUKE_ENTERPRISE_TOKEN) {
+    & $env:DOTNET_EXE nuget remove source "nuke-enterprise" > $null
+    & $env:DOTNET_EXE nuget add source "https://f.feedz.io/nuke/enterprise/nuget" --name "nuke-enterprise" --username "PAT" --password $env:NUKE_ENTERPRISE_TOKEN > $null
+}
+
+ExecSafe { & $env:DOTNET_EXE build $BuildProjectFile /nodeReuse:false /p:UseSharedCompilation=false -nologo -clp:NoSummary --verbosity quiet }
+ExecSafe { & $env:DOTNET_EXE run --project $BuildProjectFile --no-build -- $BuildArguments }
