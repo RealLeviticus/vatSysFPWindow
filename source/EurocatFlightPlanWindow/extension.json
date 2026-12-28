@@ -1,0 +1,8 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "xyz.actuallyleviticus.flight-plan-window",
+  "name": "Eurocat Flight Plan Window",
+  "version": "0.0.0",
+  "description": "Shows a Flight Plan Window with the layout of the Eurocat window in place of the vatSys Flight Plan Window.",
+  "entryAssembly": "EurocatFlightPlanWindow.dll"
+}

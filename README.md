@@ -1,96 +1,180 @@
-# Eurocat Flight Plan Window (vatSys plugin)
+<h1 align="center">
+  Eurocat Flight Plan Window
+</h1>
 
-Shows its own Flight Plan Window in place of the vatSys Flight Plan Window. It has the layout of the Eurocat (TAAATS)
-window, and it does the same vatSys actions as the vatSys window.
+<h3 align="center">
+  A vatSys extension that shows a Flight Plan Window with the layout of the Eurocat (TAAATS) window.
 
-The plugin is a WPF window built on [vatSysToolbox](https://github.com/YuKitsune/vatSysToolbox).
+  [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/YuKitsune/vatSysFPWindow/build.yml?branch=main)](https://github.com/YuKitsune/vatSysFPWindow/actions/workflows/build.yml)
+  [![License](https://img.shields.io/github/license/YuKitsune/vatSysFPWindow)](https://github.com/YuKitsune/vatSysFPWindow/blob/main/LICENSE)
+  [![Latest Release](https://img.shields.io/github/v/release/YuKitsune/vatSysFPWindow?include_prereleases)](https://github.com/YuKitsune/vatSysFPWindow/releases)
+</h3>
 
-## Build
+## Features
 
-```powershell
-git submodule update --init
-.\build.ps1
+- Opens in place of the vatSys Flight Plan Window.
+- Eurocat-style layout.
+- Integration with various third-party plugins.
+
+## Installation
+
+Download one of these files from the [latest release](https://github.com/YuKitsune/vatSysFPWindow/releases):
+
+- `EurocatFlightPlanWindowExtension.<version>.vsext`: The extension. The [vatSys Extension Host](https://github.com/YuKitsune/vatSysToolbox/tree/main/source/VatSysExtensionHost) must be installed. Put the file in `<profile>\Plugins` or `<vatSys directory>\bin\Plugins`.
+- `EurocatFlightPlanWindowPlugin.<version>.zip`: The plugin, for vatSys without the extension host. Extract it to a directory in `<profile>\Plugins` or `<vatSys directory>\bin\Plugins`, then run `unblock-dlls.bat`.
+
+**Do not install both.**
+
+## Functions
+
+| Button | Function |
+|---|---|
+| NEXT, PREV | Not supported.|
+| CRE | Creates a flight plan, from an empty window or with the displayed flight plan as a template. |
+| CRTE | Creates a flight plan with graphical route creation on the ASD |
+| RPL, STE | Not supported.|
+| PRL | Changes the Pilot Reported Level.|
+| EST | Not supported.|
+| MOD | Modifies the flight plan.|
+| TMA | Changes the departure and arrival data. |
+| HOLD | Initiates a hold with the [Hold plugin](https://github.com/YuKitsune/HoldPlugin), or terminates it if HOLD POINT is empty. |
+| BACK | Not supported.|
+| CFL | Changes the Cleared Flight Level.|
+| DEP | Activates the flight plan manually. An empty ATD departs the flight now. |
+| CDEP | Cancels the departure. |
+| EXIT | Not supported.|
+| ACC | Accepts the handoff. |
+| HND | Opens the vatSys handoff menu. |
+| HND/I | Changes the automatic handoff status with the [Auto Handoff Extension](https://github.com/YuKitsune/AutoHandoffExtension). `A` enables automatic handoff, `M` disables it. |
+| CNL | Cancels the flight plan. |
+| INHI | Inhibits the flight plan, or stops inhibiting it. |
+| SUP | Not supported.|
+| MCOU | Couples the flight plan to the selected track. |
+| DCOU | Decouples the flight plan from its track. |
+| TRS, FMF | Not supported.|
+| AUR | Not supported.|
+| JTRF | Not supported.|
+| CMC | With the [CPDLC plugin](https://github.com/YuKitsune/CPDLCPlugin): instructs the aircraft to log on (CM logon) to the centre in CM CONT, and (for simulation) changes the next data authority if you change NDA. An empty NDA returns it to the calculated value. |
+| PRINT STRIP, PRINT FDR | Not supported.|
+| RTE | Shows or hides the graphic route. |
+| Clear | Clears all the fields except ACID, and sets the default values of a new flight plan.|
+| FPCF | Not supported.|
+| Enter | Commits the changes.|
+| Escape | Discards the changes |
+
+### Messages to other plugins
+
+HOLD, CMC, and HND/I use the plugin messages of the Hold and CPDLC plugins, and of the Auto Handoff extension (see `Integrations`). Some of these messages are new in the plugins, on a branch that is not released yet:
+
+| Message type | Plugin | Description |
+|---|---|---|
+| `dev.eoinmotherway.hold.initiate-hold` | Hold | Initiates the hold. Payload: `{ Callsign, WaypointName, ExitTime }`. |
+| `dev.eoinmotherway.hold.terminate-hold` | Hold | Terminates the hold. Payload: `{ Callsign }`. |
+| `dev.eoinmotherway.hold.get-hold` | Hold | Request. Payload: `{ Callsign }`. Reply: `{ WaypointName, ExitTime }`, or nulls if the aircraft does not hold. |
+| `dev.eoinmotherway.cpdlc.get-next-data-authority` | CPDLC | Request. Payload: `{ Callsign }`. Reply: `{ NextDataAuthority }`. |
+| `dev.eoinmotherway.cpdlc.change-next-data-authority` | CPDLC | Request. Payload: `{ Callsign, NextDataAuthority }` (empty clears the change). Reply: `{ NextDataAuthority, Error }`. |
+| `dev.eoinmotherway.cpdlc.instruct-logon` | CPDLC | Request. Payload: `{ Callsign, StationId }`. Reply: `{ Error }`. |
+| `dev.eoinmotherway.autohandoff.get-auto-handoff-state` | Auto Handoff | Request. Payload: `{ Callsign }`. Reply: `{ Callsign, IsEnabled }`. |
+| `dev.eoinmotherway.autohandoff.set-auto-handoff-state` | Auto Handoff | Request. Payload: `{ Callsign, IsEnabled }`. Reply: the new state. |
+
+Until a plugin handles a request, the function shows the error in the message area after the request times out (3 seconds). HOLD still initiates and terminates holds.
+
+## Plugin messages
+
+The mailbox name of the extension is `xyz.actuallyleviticus.flight-plan-window`.
+
+| Message type | Direction | Description |
+|---|---|---|
+| `xyz.actuallyleviticus.flight-plan-window.toggle` | To the extension | Selects the other Flight Plan Window. The message has no content. |
+| `xyz.actuallyleviticus.flight-plan-window.enabled` | Broadcast | The window of this extension is selected. Sent when the extension starts, and when the selection changes. |
+| `xyz.actuallyleviticus.flight-plan-window.disabled` | Broadcast | The vatSys window is selected. Sent when the extension starts, and when the selection changes. |
+
+## Project structure
+
+`source/EurocatFlightPlanWindow` is the only project. It builds as the extension, and with `-p:BuildAsPlugin=true` as the plugin.
+
+| Directory | Contents |
+|---|---|
+| `Contracts` | The MediatR requests. Each flight plan function has its own request. |
+| `Handlers` | One MediatR handler for each request. The handlers do the flight plan functions with vatSys. |
+| `Behaviours` | `FlightPlanWindowErrorBehaviour` shows the errors of the handlers in the message area of the window. |
+| `Messages` | The CommunityToolkit messages that the handlers and vatSys send to the view models. |
+| `FlightPlans` | The flight plan logic that the handlers and the view model share: the field values, the function availability, the flight category, the levels, the runways and procedures, and the text conversions. |
+| `Integrations` | The messages to the Hold and CPDLC plugins, and the code that sends them. |
+| `ViewModels` | The CommunityToolkit view models. They keep the state of the window, and send the requests. |
+| `Views` | The WPF view. It uses the styles and the controls of `VatSysExtensions.Wpf`. |
+| `VatSys` | The vatSys integration: the Harmony patches that replace the vatSys window, the vatSys events, and the internal vatSys members. |
+| `Settings` | The selection of the Flight Plan Window, and the file that keeps it. |
+
+### How a function button works
+
+```mermaid
+flowchart LR
+    View["FlightPlanView"]
+    ViewModel["FlightPlanViewModel"]
+    Behaviour["FlightPlanWindowErrorBehaviour"]
+    Handler["Handler (e.g. SetClearedLevelHandler)"]
+    vatSys["vatSys"]
+
+    View -- command --> ViewModel
+    ViewModel -- "MediatR request (e.g. SetClearedLevelRequest)" --> Behaviour
+    Behaviour --> Handler
+    Handler --> vatSys
+    Handler -- "ShowFlightPlanMessage / FlightPlanUpdatedMessage" --> ViewModel
+    Behaviour -- "FlightPlanWindowErrorMessage" --> ViewModel
 ```
 
-This needs the .NET SDK and a vatSys installation. The script builds the plugin, merges its dependencies into one
-assembly with ILRepack, and writes:
+1. The button runs a command of the view model. The view model sends the request of the function with MediatR. The request has the ID of the window, and the callsign of the flight plan.
+2. The handler does the function. If the function cannot be done, the handler throws a `FlightPlanFunctionException` or an `FDRParseException`.
+3. `FlightPlanWindowErrorBehaviour` catches the exception, and sends a `FlightPlanWindowErrorMessage` to the window. The window shows the error in its message area.
+4. The handler sends a `ShowFlightPlanMessage` to show a flight plan in the window, or a `FlightPlanUpdatedMessage` when it changes a flight plan.
 
-- `artifacts\FlightPlanWindowPlugin\` - `FlightPlanWindowPlugin.dll` and `0Harmony.dll`
-- `artifacts\FlightPlanWindowPlugin.<version>.zip` - the same two files
+To add a function button:
 
-If vatSys is not at the path in the registry, pass `-VatSysPath "<path>"` (the directory that has `bin`). Pass
-`-Version 1.2.3` to set the version.
+1. Add a request to `Contracts`. A function for the flight plan of the window inherits from `FlightPlanFunctionRequest`.
+2. Add a handler for the request to `Handlers`.
+3. Add a `[RelayCommand]` to `FlightPlanViewModel` that sends the request, and a `Can...` property for its availability.
+4. Bind the button in `FlightPlanView.xaml` to the command.
 
-To build without the merge (for example, in an IDE), build `source\FlightPlanWindowPlugin\FlightPlanWindowPlugin.csproj`.
+A function with fields is a mode: add a value to `FlightPlanWindowMode`, the fields to `FlightPlanViewModel`, a `Begin...` method that shows them with `BeginFunction`, and a case in `EnterPressed` that sends the request. Use a `ToggleButton` with `IsChecked` bound to `ActiveMode`.
 
-## Install
+## Building
 
-Copy `FlightPlanWindowPlugin.dll` and `0Harmony.dll` to a directory in the `Plugins` directory of the profile (for
-example, `Documents\vatSys Files\Profiles\Australia\Plugins\FlightPlanWindowPlugin\`), then start vatSys again.
-Remove the directory to remove the plugin.
+You need a Windows computer with the [.NET SDK](https://dotnet.microsoft.com/download) in `global.json` and [.NET Framework 4.7.2](https://dotnet.microsoft.com/download/dotnet-framework) or later.
+If vatSys is not installed, the build downloads it.
 
-## Use
+```shell
+dotnet tool restore
+dotnet fallout Compile
+```
 
-| Button | Action |
-| --- | --- |
-| CRE | Create a flight plan for the callsign in ACID. Press Enter to apply. |
-| MOD | Modify the flight plan. Press Enter to apply. |
-| EST | Activate the flight plan. This opens the vatSys estimate window. |
-| BACK | Deactivate a coordinated flight plan. |
-| DEP | Set or clear the ATD. An empty ATD sets the time now, or cancels the departure. |
-| CNL | Cancel the flight plan. |
-| ACC / HND | Accept jurisdiction / open the handoff menu. |
-| INHI | Inhibit, or stop the inhibit. |
-| PRL / CFL | Open the vatSys PRL and CFL menus. |
-| NCOU | Decouple the radar track, and stop the automatic couple. |
-| BCOU | Couple to the selected radar track, or start the automatic couple again. |
-| RTE | Show or hide the graphic route on the ASD. |
-| Clear / Escape | Clear the window / stop the current change. |
+If you do not want to install the tool, use the build scripts in place of `dotnet fallout`: `./build.sh` on macOS and Linux, or `.\build.cmd` on Windows.
 
-- Type in ASSR and OPDATA, and press Enter to apply them.
-- REGN shows and changes the `REG/` item in OTHER.
-- PSSR shows the SSR code that the coupled aircraft transmits.
-- The title bar has the same buttons as the other vatSys windows: close, minimise, and send to back.
+To compile the extension and install it into vatSys for testing:
 
-vatSys has no function for the other buttons and fields, thus they are not available. The runway and the SID or STAR
-are not in this window. Set them from the label or the strip.
+```shell
+dotnet fallout install-extension --profile-name "<profile name>"
+```
 
-If the window cannot open (for example, after a vatSys update), the vatSys Flight Plan Window opens.
+The `Debug` configuration installs the extension package to `Documents\vatSys Files\Profiles\<profile name>\Plugins\EurocatFlightPlanWindow - Debug.vsext`.
+Without `--profile-name`, the build installs the extension globally, to `<vatSys directory>\bin\Plugins`, which may require administrator privileges.
+While vatSys runs, you can run `install-extension` again, and then select **Reload** in the Extension Manager to load the new build.
 
-### Use the vatSys Flight Plan Window
+To install the plugin instead, use `install-plugin`. To remove both, use `Uninstall`.
 
-To use the vatSys Flight Plan Window, remove the check mark from **Settings**, **Eurocat Flight Plan Window** in the
-vatSys menu bar. Select the item again to use the window of the plugin. A window that is open does not change. The
-selection applies to the next window that opens.
+## Distribution
 
-The plugin keeps the selection in `Documents\vatSys Files\EurocatFlightPlanWindow\Settings.json`, thus vatSys starts
-with the same window the next time. The selection is the same for all profiles.
+The repository uses [release-please](https://github.com/googleapis/release-please) and [Conventional Commits](https://www.conventionalcommits.org/):
 
-## Messages
+1. When you push commits to `main`, the `build` workflow compiles the extension.
+2. The `release-please` workflow opens or updates the release pull request, which updates `CHANGELOG.md`, `version.txt`, and `extension.json`.
+3. When you merge the release pull request, release-please creates the `v<version>` tag and the GitHub release.
+4. The `release` workflow builds the extension and the plugin, and uploads both to the release.
 
-Other plugins can select the window with the toolbox messenger. The mailbox of this plugin is
-`dev.eoinmotherway.flight-plan-window` (see `FlightPlanWindowMessages.cs`).
+The build merges the dependencies into the assembly of each build with [ILRepack](https://github.com/gluck/il-repack), so that other plugins cannot load different versions of them.
+Harmony stays a separate assembly (`0Harmony.dll`), because the plugins that use Harmony share it.
 
-| Message | Direction | Meaning |
-| --- | --- | --- |
-| `dev.eoinmotherway.flight-plan-window.toggle` | To this plugin | Selects the other Flight Plan Window. |
-| `dev.eoinmotherway.flight-plan-window.enabled` | From this plugin | The window of this plugin is selected. |
-| `dev.eoinmotherway.flight-plan-window.disabled` | From this plugin | The vatSys window is selected. |
+## Resources
 
-The plugin sends the selection to all plugins when it changes. When the plugin starts, it sends the selection to the
-Eurocat Menus plugin (`dev.eoinmotherway.eurocatmenus`).
-
-## How it works
-
-vatSys has no extension point for the Flight Plan Window, thus the plugin patches `MMI.OpenFPWindow` with Harmony
-(`FlightPlanWindowPatches.cs`). A second patch on the `Load` handler of the vatSys window finds a vatSys window that
-the first patch did not stop, and replaces it before it shows.
-
-The plugin gets the vatSys members that are not public by reflection (`FlightPlanInternals.cs`).
-
-## Repository
-
-- `source\FlightPlanWindowPlugin\` - the plugin.
-- `external\vatSysToolbox\` - the toolbox, as a git submodule.
-- `docs\` - screenshots of the first version of the plugin, which was a WinForms window. That version is the first
-  commit of this repository.
+- [vatSys Extensions](https://github.com/YuKitsune/vatSysToolbox)
+- [Fallout](https://github.com/Fallout-build/Fallout)
